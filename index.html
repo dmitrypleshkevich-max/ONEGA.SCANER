@@ -262,6 +262,169 @@
             font-size: 0.7rem;
             color: #C62828;
         }
+
+        /* ========== СКАНЕР КАМЕРОЙ ========== */
+        .camera-scan-btn {
+            width: 100%;
+            margin-top: 12px;
+            padding: 16px 20px;
+            font-size: 1.05rem;
+        }
+
+        body.camera-open {
+            overflow: hidden;
+        }
+
+        .camera-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 900;
+            background: #000;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .camera-overlay[hidden] {
+            display: none;
+        }
+
+        .camera-video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #000;
+        }
+
+        .camera-top {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 12px;
+            background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+        }
+
+        .camera-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .camera-badge {
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            background: rgba(44, 62, 80, 0.9);
+            white-space: nowrap;
+        }
+
+        .camera-badge.add { background: rgba(39, 174, 96, 0.95); }
+        .camera-badge.remove { background: rgba(198, 40, 40, 0.95); }
+
+        .camera-top-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .camera-icon-btn {
+            border: none;
+            border-radius: 24px;
+            padding: 10px 16px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.9);
+            color: #2c3e50;
+        }
+
+        .camera-icon-btn.active {
+            background: #f1c40f;
+            color: #000;
+        }
+
+        .camera-close-btn {
+            background: #C62828;
+            color: #fff;
+        }
+
+        .camera-stage {
+            position: relative;
+            z-index: 1;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+        }
+
+        .camera-frame {
+            position: relative;
+            width: min(70vw, 45vh, 320px);
+            aspect-ratio: 1 / 1;
+            border: 3px solid rgba(255, 255, 255, 0.9);
+            border-radius: 20px;
+            box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+            overflow: hidden;
+            transition: border-color 0.2s;
+        }
+
+        .camera-frame.success { border-color: #27ae60; }
+        .camera-frame.error { border-color: #ff5252; }
+
+        .camera-scan-line {
+            position: absolute;
+            left: 6%;
+            right: 6%;
+            height: 3px;
+            background: #C62828;
+            box-shadow: 0 0 8px #C62828;
+            animation: cameraScanLine 2s ease-in-out infinite;
+        }
+
+        @keyframes cameraScanLine {
+            0% { top: 8%; }
+            50% { top: 90%; }
+            100% { top: 8%; }
+        }
+
+        .camera-bottom {
+            position: relative;
+            z-index: 2;
+            padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+            background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75));
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .camera-status {
+            padding: 12px 16px;
+            border-radius: 14px;
+            background: rgba(30, 41, 59, 0.9);
+            font-weight: 600;
+            font-size: 0.95rem;
+            text-align: center;
+            word-break: break-word;
+        }
+
+        .camera-status.success { background: rgba(39, 174, 96, 0.95); }
+        .camera-status.error { background: rgba(198, 40, 40, 0.95); }
+        .camera-status.warning { background: rgba(211, 134, 0, 0.95); }
+
+        .camera-hint {
+            text-align: center;
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.85);
+        }
     </style>
 </head>
 <body>
@@ -319,6 +482,8 @@
                 <input type="text" id="scanInput" class="scan-input" placeholder="наведите лазер на штрих-код..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
             </div>
             
+            <button type="button" id="cameraScanBtn" class="btn btn-green camera-scan-btn">📷 Сканировать камерой</button>
+            
             <div class="scan-hint">
                 💡 <strong>Инструкция:</strong><br>
                 1. Кликните на поле выше<br>
@@ -346,6 +511,30 @@
 </div>
 
 <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Оверлей сканирования камерой -->
+    <div id="cameraOverlay" class="camera-overlay" hidden>
+        <video id="cameraVideo" class="camera-video" playsinline muted autoplay></video>
+        <div class="camera-top">
+            <div class="camera-badges">
+                <span id="cameraModeBadge" class="camera-badge">⚡ Режим не выбран</span>
+                <span id="cameraCounterBadge" class="camera-badge">📦 0</span>
+            </div>
+            <div class="camera-top-actions">
+                <button type="button" id="cameraTorchBtn" class="camera-icon-btn" hidden aria-label="Фонарик">🔦</button>
+                <button type="button" id="cameraCloseBtn" class="camera-icon-btn camera-close-btn">✖️ Закрыть</button>
+            </div>
+        </div>
+        <div class="camera-stage">
+            <div id="cameraFrame" class="camera-frame">
+                <div class="camera-scan-line"></div>
+            </div>
+        </div>
+        <div class="camera-bottom">
+            <div id="cameraStatus" class="camera-status">Запуск камеры...</div>
+            <div class="camera-hint">Наведите камеру на QR-код. Сканирование идёт непрерывно.</div>
+        </div>
+    </div>
 
 <script>
     // ========== TOAST ==========
@@ -480,15 +669,15 @@
     function executeAction(value) {
         if (!currentAction) {
             showToast('⚠️ Сначала выберите действие: ДОБАВИТЬ или ИСКЛЮЧИТЬ', 'error');
-            return false;
+            return 'noaction';
         }
-        if (currentAction === 'add') return addItem(value);
-        if (currentAction === 'remove') return removeItem(value);
-        return false;
+        if (currentAction === 'add') return addItem(value) ? 'added' : 'duplicate';
+        if (currentAction === 'remove') return removeItem(value) ? 'removed' : 'notfound';
+        return 'noaction';
     }
     
     function processScan(value) {
-        if (!value || value.trim() === '') return;
+        if (!value || value.trim() === '') return null;
         value = value.trim();
         
         const parsed = parsePalletBarcode(value);
@@ -498,9 +687,15 @@
             if (lastTsdScan) lastTsdScan.textContent = `✓ Последний скан: ${value.substring(0, 40)}${value.length > 40 ? '...' : ''}`;
         }
         
-        executeAction(value);
+        const status = executeAction(value);
         if (scanInput) scanInput.value = '';
-        setTimeout(() => { if (scanInput) scanInput.focus(); }, 50);
+        // При открытой камере не возвращаем фокус в поле, иначе на смартфоне вылезет клавиатура
+        if (!cameraOpen) {
+            setTimeout(() => { if (scanInput && !cameraOpen) scanInput.focus(); }, 50);
+        } else {
+            onCameraScanResult({ value: value, status: status });
+        }
+        return status;
     }
     
     // ========== АВТОМАТИЧЕСКОЕ ОПРЕДЕЛЕНИЕ СКАНА ==========
@@ -551,7 +746,7 @@
             actionStatus.className = 'action-status remove';
             showToast('Режим ИСКЛЮЧЕНИЯ активирован', 'info');
         }
-        setTimeout(() => { if (scanInput) scanInput.focus(); }, 100);
+        setTimeout(() => { if (scanInput && !cameraOpen) scanInput.focus(); }, 100);
     }
     
     // ========== СТАРТ ЗАДАНИЯ ==========
@@ -587,7 +782,7 @@
         showToast(`✅ Задание "${currentTask}" начато`, 'success');
         showToast('🎯 Выберите действие', 'info');
         
-        setTimeout(() => { if (scanInput) scanInput.focus(); }, 500);
+        setTimeout(() => { if (scanInput && !cameraOpen) scanInput.focus(); }, 500);
     }
     
     // ========== ФОРМИРОВАНИЕ JSON ДЛЯ ЭКСПОРТА ==========
@@ -642,6 +837,7 @@
     // ========== ЗАВЕРШЕНИЕ ЗАДАНИЯ ==========
     async function finishTask() {
         if (!currentTask) return;
+        if (cameraOpen) closeCameraScanner();
         if (scannedItems.length === 0) {
             showToast('⚠️ Нет данных для экспорта', 'error');
             return;
@@ -661,6 +857,7 @@
     
     function closeTask() {
         if (confirm('Закрыть задание? Все несохранённые данные будут потеряны.')) {
+            if (cameraOpen) closeCameraScanner();
             currentTask = null;
             scannedItems = [];
             currentAction = null;
@@ -698,11 +895,462 @@
         }
         
         setupAutoScanDetection();
+        setupCameraScanner();
         updateList();
         
         if (taskNumberInput) {
             setTimeout(() => taskNumberInput.focus(), 100);
         }
+    }
+    
+
+    // ========== СКАНЕР КАМЕРОЙ (QR) ==========
+    const CAMERA_DECODE_INTERVAL = 125;   // ~8 кадров в секунду
+    const CAMERA_PAUSE_AFTER_SCAN = 1500; // пауза после распознанного кода
+    const CAMERA_SAME_CODE_GUARD = 3000;  // защита от повторного чтения того же кода
+    const JSQR_CDN_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+
+    let cameraOpen = false;
+    let cameraStream = null;
+    let cameraTrack = null;
+    let cameraTimer = null;
+    let cameraDecoding = false;
+    let cameraSession = 0;
+    let cameraDetector = null;
+    let cameraDetectorChecked = false;
+    let jsQRLoader = null;
+    let cameraTorchOn = false;
+    let cameraPausedUntil = 0;
+    let cameraLastCode = null;
+    let cameraLastCodeTime = 0;
+    let cameraStatusResetTimer = null;
+    let cameraAudioCtx = null;
+
+    const cameraScanBtn = document.getElementById('cameraScanBtn');
+    const cameraOverlay = document.getElementById('cameraOverlay');
+    const cameraVideo = document.getElementById('cameraVideo');
+    const cameraCloseBtn = document.getElementById('cameraCloseBtn');
+    const cameraTorchBtn = document.getElementById('cameraTorchBtn');
+    const cameraModeBadge = document.getElementById('cameraModeBadge');
+    const cameraCounterBadge = document.getElementById('cameraCounterBadge');
+    const cameraStatus = document.getElementById('cameraStatus');
+    const cameraFrame = document.getElementById('cameraFrame');
+    const cameraCanvas = document.createElement('canvas');
+
+    function updateCameraBadges() {
+        if (cameraModeBadge) {
+            if (currentAction === 'add') {
+                cameraModeBadge.textContent = '➕ ДОБАВИТЬ';
+                cameraModeBadge.className = 'camera-badge add';
+            } else if (currentAction === 'remove') {
+                cameraModeBadge.textContent = '➖ ИСКЛЮЧИТЬ';
+                cameraModeBadge.className = 'camera-badge remove';
+            } else {
+                cameraModeBadge.textContent = '⚡ Режим не выбран';
+                cameraModeBadge.className = 'camera-badge';
+            }
+        }
+        if (cameraCounterBadge) {
+            cameraCounterBadge.textContent = `📦 ${scannedItems.length}`;
+        }
+    }
+
+    function setCameraStatus(message, type, autoReset = true) {
+        if (!cameraStatus) return;
+        if (cameraStatusResetTimer) {
+            clearTimeout(cameraStatusResetTimer);
+            cameraStatusResetTimer = null;
+        }
+        cameraStatus.textContent = message;
+        cameraStatus.className = 'camera-status' + (type ? ' ' + type : '');
+        if (cameraFrame) {
+            cameraFrame.className = 'camera-frame' + (type === 'success' ? ' success' : (type === 'error' || type === 'warning') ? ' error' : '');
+        }
+        if (autoReset && type) {
+            cameraStatusResetTimer = setTimeout(() => {
+                if (!cameraOpen) return;
+                cameraStatus.textContent = '🔍 Наведите камеру на QR-код';
+                cameraStatus.className = 'camera-status';
+                if (cameraFrame) cameraFrame.className = 'camera-frame';
+            }, CAMERA_PAUSE_AFTER_SCAN);
+        }
+    }
+
+    // Звук: контекст создаётся по клику пользователя (требование iOS)
+    function initCameraAudio() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!cameraAudioCtx) cameraAudioCtx = new Ctx();
+            if (cameraAudioCtx.state === 'suspended') cameraAudioCtx.resume().catch(() => {});
+        } catch (e) {
+            cameraAudioCtx = null;
+        }
+    }
+
+    function playTone(frequency, startOffset, duration) {
+        if (!cameraAudioCtx) return;
+        try {
+            const osc = cameraAudioCtx.createOscillator();
+            const gain = cameraAudioCtx.createGain();
+            const t0 = cameraAudioCtx.currentTime + startOffset;
+            osc.type = 'square';
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+            osc.connect(gain);
+            gain.connect(cameraAudioCtx.destination);
+            osc.start(t0);
+            osc.stop(t0 + duration + 0.02);
+        } catch (e) { /* звук не критичен */ }
+    }
+
+    function signalCameraResult(success) {
+        if (success) {
+            playTone(1400, 0, 0.12);
+            if (navigator.vibrate) navigator.vibrate(60);
+        } else {
+            playTone(320, 0, 0.15);
+            playTone(320, 0.22, 0.15);
+            if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+        }
+    }
+
+    function shortCode(value) {
+        const s = String(value);
+        return s.length > 40 ? s.substring(0, 40) + '...' : s;
+    }
+
+    // Вызывается из processScan для каждого кода, пришедшего с камеры
+    function onCameraScanResult(result) {
+        updateCameraBadges();
+        const code = shortCode(result.value);
+        switch (result.status) {
+            case 'added':
+                setCameraStatus(`✅ Добавлено: ${code}`, 'success');
+                signalCameraResult(true);
+                break;
+            case 'removed':
+                setCameraStatus(`🗑️ Исключено: ${code}`, 'success');
+                signalCameraResult(true);
+                break;
+            case 'duplicate':
+                setCameraStatus(`⚠️ Дубликат, код уже в списке: ${code}`, 'warning');
+                signalCameraResult(false);
+                break;
+            case 'notfound':
+                setCameraStatus(`❌ Код не найден в списке: ${code}`, 'error');
+                signalCameraResult(false);
+                break;
+            default:
+                setCameraStatus('⚠️ Сначала выберите действие: ДОБАВИТЬ или ИСКЛЮЧИТЬ', 'error');
+                signalCameraResult(false);
+        }
+    }
+
+    // ----- Распознавание QR -----
+    async function getNativeQrDetector() {
+        if (cameraDetectorChecked) return cameraDetector;
+        cameraDetectorChecked = true;
+        try {
+            if ('BarcodeDetector' in window) {
+                let formats = [];
+                if (typeof BarcodeDetector.getSupportedFormats === 'function') {
+                    formats = await BarcodeDetector.getSupportedFormats();
+                }
+                if (formats.includes('qr_code')) {
+                    cameraDetector = new BarcodeDetector({ formats: ['qr_code'] });
+                }
+            }
+        } catch (e) {
+            cameraDetector = null;
+        }
+        return cameraDetector;
+    }
+
+    function loadJsQR() {
+        if (typeof window.jsQR === 'function') return Promise.resolve(window.jsQR);
+        if (jsQRLoader) return jsQRLoader;
+        jsQRLoader = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = JSQR_CDN_URL;
+            script.async = true;
+            const timeout = setTimeout(() => {
+                jsQRLoader = null;
+                reject(new Error('jsQR timeout'));
+            }, 15000);
+            script.onload = () => {
+                clearTimeout(timeout);
+                if (typeof window.jsQR === 'function') resolve(window.jsQR);
+                else { jsQRLoader = null; reject(new Error('jsQR missing')); }
+            };
+            script.onerror = () => {
+                clearTimeout(timeout);
+                jsQRLoader = null;
+                script.remove();
+                reject(new Error('jsQR load error'));
+            };
+            document.head.appendChild(script);
+        });
+        return jsQRLoader;
+    }
+
+    function captureCameraFrame() {
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        if (!vw || !vh) return null;
+        // Ограничиваем размер кадра для скорости распознавания
+        const scale = Math.min(1, 960 / Math.max(vw, vh));
+        const w = Math.round(vw * scale);
+        const h = Math.round(vh * scale);
+        if (cameraCanvas.width !== w || cameraCanvas.height !== h) {
+            cameraCanvas.width = w;
+            cameraCanvas.height = h;
+        }
+        const ctx = cameraCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(cameraVideo, 0, 0, w, h);
+        return ctx;
+    }
+
+    async function decodeQrFromFrame() {
+        const ctx = captureCameraFrame();
+        if (!ctx) return null;
+
+        const detector = await getNativeQrDetector();
+        if (detector) {
+            try {
+                const codes = await detector.detect(cameraCanvas);
+                const qr = codes && codes.find(c => c.rawValue);
+                if (qr) return qr.rawValue;
+            } catch (e) { /* переходим к jsQR */ }
+        }
+
+        let jsQR;
+        try {
+            jsQR = await loadJsQR();
+        } catch (e) {
+            if (!detector) throw e;
+            return null;
+        }
+        const image = ctx.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
+        const found = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+        return found && found.data ? found.data : null;
+    }
+
+    function handleCameraDecoded(rawCode) {
+        const code = String(rawCode || '').trim();
+        if (!code) return;
+        const now = Date.now();
+        if (now < cameraPausedUntil) return;
+        if (code === cameraLastCode) {
+            // Пока код остаётся в кадре, отсчёт защиты начинается заново,
+            // поэтому непрерывно видимый код повторно не обрабатывается
+            const seenRecently = now - cameraLastCodeTime < CAMERA_SAME_CODE_GUARD;
+            cameraLastCodeTime = now;
+            if (seenRecently) return;
+        }
+        if (now < cameraPausedUntil) return;
+
+        cameraLastCode = code;
+        cameraLastCodeTime = now;
+        cameraPausedUntil = now + CAMERA_PAUSE_AFTER_SCAN;
+        processScan(code);
+    }
+
+    function scheduleCameraDecode(session) {
+        if (!cameraOpen || session !== cameraSession) return;
+        cameraTimer = setTimeout(() => cameraDecodeTick(session), CAMERA_DECODE_INTERVAL);
+    }
+
+    async function cameraDecodeTick(session) {
+        if (!cameraOpen || session !== cameraSession) return;
+        if (!cameraDecoding && cameraVideo && cameraVideo.readyState >= 2) {
+            cameraDecoding = true;
+            try {
+                const code = await decodeQrFromFrame();
+                if (cameraOpen && session === cameraSession && code) {
+                    handleCameraDecoded(code);
+                }
+            } catch (e) {
+                if (cameraOpen && session === cameraSession) {
+                    setCameraStatus('❌ Не удалось загрузить библиотеку распознавания QR. Проверьте интернет и откройте камеру снова.', 'error', false);
+                }
+            } finally {
+                cameraDecoding = false;
+            }
+        }
+        scheduleCameraDecode(session);
+    }
+
+    // ----- Камера -----
+    function cameraErrorMessage(err) {
+        const name = err && err.name;
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+            return '❌ Доступ к камере запрещён. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.';
+        }
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+            return '❌ Камера не найдена на этом устройстве.';
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+            return '❌ Камера занята другим приложением или недоступна. Закройте другие приложения с камерой и попробуйте снова.';
+        }
+        return `❌ Не удалось запустить камеру${err && err.message ? ': ' + err.message : ''}.`;
+    }
+
+    function stopCameraTracks() {
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(track => {
+                try { track.stop(); } catch (e) { /* уже остановлен */ }
+            });
+        }
+        cameraStream = null;
+        cameraTrack = null;
+        cameraTorchOn = false;
+        if (cameraVideo) {
+            try { cameraVideo.pause(); } catch (e) { /* ignore */ }
+            cameraVideo.srcObject = null;
+        }
+    }
+
+    async function openCameraScanner() {
+        if (cameraOpen) return;
+        if (!currentTask) return;
+
+        cameraOpen = true;
+        const session = ++cameraSession;
+        cameraPausedUntil = 0;
+        cameraLastCode = null;
+        cameraLastCodeTime = 0;
+
+        initCameraAudio();
+        if (scanInput) scanInput.blur();
+
+        if (cameraOverlay) cameraOverlay.hidden = false;
+        document.body.classList.add('camera-open');
+        if (cameraTorchBtn) {
+            cameraTorchBtn.hidden = true;
+            cameraTorchBtn.classList.remove('active');
+        }
+        updateCameraBadges();
+        setCameraStatus('Запуск камеры...', '', false);
+
+        if (!window.isSecureContext) {
+            setCameraStatus('❌ Камера доступна только по защищённому соединению HTTPS.', 'error', false);
+            return;
+        }
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            setCameraStatus('❌ Этот браузер не поддерживает доступ к камере. Откройте страницу в Chrome или Safari.', 'error', false);
+            return;
+        }
+
+        // Заранее проверяем, есть ли чем распознавать QR
+        const detector = await getNativeQrDetector();
+        if (!detector) {
+            try {
+                await loadJsQR();
+            } catch (e) {
+                if (cameraOpen && session === cameraSession) {
+                    setCameraStatus('❌ Не удалось загрузить библиотеку распознавания QR. Проверьте интернет и откройте камеру снова.', 'error', false);
+                }
+                return;
+            }
+        }
+        if (!cameraOpen || session !== cameraSession) return;
+
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                },
+                audio: false
+            });
+        } catch (err) {
+            if (cameraOpen && session === cameraSession) {
+                setCameraStatus(cameraErrorMessage(err), 'error', false);
+            }
+            return;
+        }
+
+        // Оверлей успели закрыть, пока запрашивалось разрешение
+        if (!cameraOpen || session !== cameraSession) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+
+        cameraStream = stream;
+        cameraTrack = stream.getVideoTracks()[0] || null;
+        cameraVideo.srcObject = stream;
+        cameraVideo.setAttribute('playsinline', 'true');
+        try {
+            await cameraVideo.play();
+        } catch (e) { /* autoplay может быть отложен, кадры всё равно пойдут */ }
+
+        if (!cameraOpen || session !== cameraSession) return;
+
+        // Фонарик
+        if (cameraTorchBtn && cameraTrack && typeof cameraTrack.getCapabilities === 'function') {
+            try {
+                const caps = cameraTrack.getCapabilities();
+                cameraTorchBtn.hidden = !(caps && caps.torch);
+            } catch (e) {
+                cameraTorchBtn.hidden = true;
+            }
+        }
+
+        setCameraStatus('🔍 Наведите камеру на QR-код', '', false);
+        scheduleCameraDecode(session);
+    }
+
+    function closeCameraScanner() {
+        if (!cameraOpen && (!cameraOverlay || cameraOverlay.hidden)) {
+            stopCameraTracks();
+            return;
+        }
+        cameraOpen = false;
+        cameraSession++;
+        if (cameraTimer) {
+            clearTimeout(cameraTimer);
+            cameraTimer = null;
+        }
+        if (cameraStatusResetTimer) {
+            clearTimeout(cameraStatusResetTimer);
+            cameraStatusResetTimer = null;
+        }
+        if (cameraTorchOn && cameraTrack) {
+            try { cameraTrack.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) { /* ignore */ }
+        }
+        stopCameraTracks();
+        if (cameraOverlay) cameraOverlay.hidden = true;
+        document.body.classList.remove('camera-open');
+        if (scanInput) scanInput.value = '';
+    }
+
+    async function toggleCameraTorch() {
+        if (!cameraTrack) return;
+        try {
+            await cameraTrack.applyConstraints({ advanced: [{ torch: !cameraTorchOn }] });
+            cameraTorchOn = !cameraTorchOn;
+            if (cameraTorchBtn) cameraTorchBtn.classList.toggle('active', cameraTorchOn);
+        } catch (e) {
+            showToast('🔦 Не удалось включить фонарик', 'error');
+        }
+    }
+
+    function setupCameraScanner() {
+        if (cameraScanBtn) cameraScanBtn.addEventListener('click', openCameraScanner);
+        if (cameraCloseBtn) cameraCloseBtn.addEventListener('click', closeCameraScanner);
+        if (cameraTorchBtn) cameraTorchBtn.addEventListener('click', toggleCameraTorch);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && cameraOpen) closeCameraScanner();
+        });
+        window.addEventListener('pagehide', () => {
+            if (cameraOpen) closeCameraScanner();
+        });
     }
     
     // Запуск после загрузки страницы
